@@ -24,34 +24,20 @@ body.menu-abierto {
   overflow: hidden;
 }
 
-.header-menu-button { display: none; }
-@media (max-width: 768px) {
-  .header-container { position: relative; flex-direction: row; flex-wrap: wrap; }
-  .header-menu-button {
-    display: inline-flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 5px;
-    width: 44px;
-    height: 44px;
-    padding: 10px;
-    border: 0;
-    border-radius: 8px;
-    background: #3a4a1b;
-    cursor: pointer;
-  }
-  .header-menu-button > span[aria-hidden="true"] {
-    display: block;
-    width: 100%;
-    height: 2px;
-    background: #fff;
-  }
-  .header-nav { display: none; width: 100%; }
-  .header-nav.is-open { display: block; }
-  .header-nav .nav-list { width: 100%; flex-direction: column; align-items: stretch; }
-  .header-nav .nav-link { display: block; text-align: center; padding: 12px; }
-  .header-action { width: 100%; }
+/* Texto solo para lectores de pantalla (el botón del menú está oculto en escritorio) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
+
+.header-menu-button { display: none; }
 
 /* ==========================================================================
    HEADER PRINCIPAL
@@ -190,7 +176,7 @@ body.menu-abierto {
 }
 
 /* ==========================================================================
-   RESPONSIVE DESIGN (DISPOSITIVOS MÓVILES Y TABLETS)
+   RESPONSIVE: TABLETS (sin cambios respecto a tu versión original)
    ========================================================================== */
 @media (max-width: 1024px) {
   .header-container {
@@ -201,22 +187,209 @@ body.menu-abierto {
   .nav-list {
     gap: 14px;
   }
-  
+
   .nav-link {
     font-size: 0.88rem;
   }
 }
 
+/* ==========================================================================
+   RESPONSIVE: MÓVIL (≤ 768px)
+   Todo este bloque va AL FINAL del archivo para que gane la cascada.
+   Escritorio no se ve afectado.
+   ========================================================================== */
 @media (max-width: 768px) {
-  .header-container {
-    flex-direction: row;
-    gap: 15px;
-    padding: 16px;
+
+  /* Evita desbordes horizontales causados por el header */
+  .main-header,
+  .header-container,
+  .header-nav,
+  .nav-list {
+    max-width: 100%;
+    box-sizing: border-box;
   }
+
+  .main-header {
+    box-shadow: 0 2px 12px rgba(17, 56, 0, 0.18);
+    border-bottom: 1px solid rgba(17, 56, 0, 0.12);
+  }
+
+  /* Barra superior: logo · Reservar · hamburguesa */
+  .header-container {
+    position: static; /* el menú se ancla al header completo */
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 10px 16px;
+  }
+
   .header-logo { order: 1; }
-  .header-menu-button { order: 2; margin-left: auto; }
-  .header-action { order: 3; width: auto; }
-  .header-nav { order: 4; }
-  .nav-list { justify-content: center; gap: 12px; }
-  .btn-reservar { width: 100%; padding: 12px 18px; }
+  .logo-img    { height: 44px; }
+
+  .header-action {
+    order: 2;
+    width: auto;
+    margin-left: auto;
+  }
+
+  .btn-reservar {
+    width: auto;
+    padding: 11px 20px;
+    font-size: 0.95rem;
+    border-radius: 10px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .header-menu-button {
+    order: 3;
+    display: inline-flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    gap: 5px;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    margin-left: 0;
+    padding: 12px 10px;
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 10px;
+    background: linear-gradient(180deg, #516429 0%, #3a4a1b 100%);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .header-menu-button:focus-visible {
+    outline-color: #113800;
+  }
+
+  .header-menu-button > span[aria-hidden="true"] {
+    display: block;
+    width: 100%;
+    height: 2px;
+    border-radius: 2px;
+    background: #fff;
+    transition: transform 0.25s ease, opacity 0.2s ease;
+  }
+
+  /* Hamburguesa → X cuando el menú está abierto */
+  .header-menu-button[aria-expanded="true"] > span[aria-hidden="true"]:nth-of-type(1) {
+    transform: translateY(7px) rotate(45deg);
+  }
+  .header-menu-button[aria-expanded="true"] > span[aria-hidden="true"]:nth-of-type(2) {
+    opacity: 0;
+  }
+  .header-menu-button[aria-expanded="true"] > span[aria-hidden="true"]:nth-of-type(3) {
+    transform: translateY(-7px) rotate(-45deg);
+  }
+
+  /* Panel de navegación desplegable bajo el header */
+  .header-nav {
+    order: 4;
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    width: auto;
+    flex-grow: 0;
+    background: #feffe4;
+    border-top: 1px solid rgba(17, 56, 0, 0.12);
+    box-shadow: 0 16px 24px rgba(17, 56, 0, 0.2);
+    max-height: calc(100vh - 72px);
+    max-height: calc(100dvh - 72px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .header-nav.is-open {
+    display: block;
+    animation: menu-movil-entrada 0.22s ease-out;
+  }
+
+  @keyframes menu-movil-entrada {
+    from { opacity: 0; transform: translateY(-8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .header-nav .nav-list {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 0;
+    margin: 0;
+    padding: 6px 0 10px;
+  }
+
+  .header-nav .nav-list li {
+    border-bottom: 1px solid rgba(17, 56, 0, 0.09);
+  }
+
+  .header-nav .nav-list li:last-child {
+    border-bottom: 0;
+  }
+
+  /* Enlaces con área táctil cómoda */
+  .header-nav .nav-link {
+    display: block;
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: 15px 24px;
+    font-size: 1.05rem;
+    letter-spacing: 0.6px;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  /* Sustituye el subrayado animado por una barra lateral */
+  .header-nav .nav-link::after {
+    display: none;
+  }
+
+  .header-nav .nav-link:hover,
+  .header-nav .nav-link:focus-visible,
+  .header-nav .nav-link.active {
+    color: #2f7d00;
+    background: rgba(72, 197, 0, 0.12);
+    box-shadow: inset 4px 0 0 #48c500;
+  }
+
+  .header-nav .nav-link:focus-visible {
+    outline-offset: -3px;
+    outline-color: #113800;
+  }
+}
+
+/* Teléfonos pequeños */
+@media (max-width: 480px) {
+  .header-container { padding: 8px 12px; gap: 10px; }
+  .logo-img         { height: 40px; }
+  .btn-reservar     { padding: 10px 16px; font-size: 0.9rem; }
+  .header-nav       { max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); }
+  .header-nav .nav-link { padding: 14px 20px; font-size: 1rem; }
+}
+
+/* Teléfonos muy pequeños (≈ 320–360px) */
+@media (max-width: 360px) {
+  .header-container { gap: 8px; }
+  .logo-img         { height: 36px; }
+  .btn-reservar     { padding: 9px 12px; font-size: 0.85rem; }
+  .header-menu-button { width: 40px; height: 40px; padding: 11px 9px; }
+  .header-menu-button[aria-expanded="true"] > span[aria-hidden="true"]:nth-of-type(1) { transform: translateY(7px) rotate(45deg); }
+  .header-menu-button[aria-expanded="true"] > span[aria-hidden="true"]:nth-of-type(3) { transform: translateY(-7px) rotate(-45deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-nav.is-open { animation: none; }
+  .header-menu-button > span[aria-hidden="true"] { transition: none; }
 }
