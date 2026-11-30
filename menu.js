@@ -1,39 +1,110 @@
 /**
  * menu.js — LÓGICA DE CONEXIÓN Y RENDERIZADO
  * ----------------------------------------------------------------
- * Este archivo lee los productos desde la fuente de datos y construye
- * el HTML del menú dinámicamente. No contiene texto de productos
- * "hardcodeado": todo nombre, precio, descripción e imagen que se ve
- * en la página proviene de data/products.js.
+ * Lee los productos desde Google Sheets (vía Google Apps Script) y
+ * construye el HTML del menú dinámicamente. No contiene productos
+ * escritos a mano: todo nombre, precio, descripción e imagen viene
+ * de la hoja de cálculo.
  *
- * Si en el futuro los productos se sirven desde una hoja de cálculo
- * en vivo, una API o una base de datos, solo hay que reemplazar la
- * función obtenerProductos() de abajo por un fetch() que devuelva el
- * mismo formato de arreglo. El resto del archivo no necesita cambios.
+ * Configuración (URL y frecuencia de actualización): products.js
+ *
+ * Actualización automática: cada MENU_CONFIG.refreshSeconds segundos
+ * (y al volver a la pestaña) se consulta la hoja. Solo se vuelve a
+ * dibujar el menú si algo cambió.
  */
 
 (function () {
   "use strict";
 
-  // Módulo compartido del carrito (js/carrito-storage.js debe cargarse
+  // Módulo compartido del carrito (carrito-storage.js debe cargarse
   // ANTES que este archivo). Si no está presente, los botones de
   // "Agregar al carrito" simplemente no se muestran, para no romper
   // el menú si alguien lo abre sin esa dependencia.
   const carritoStorage = window.CarritoStorage || null;
 
+  const CACHE_KEY = "menuTlamiRespaldo";
+
+  /* ---------- Acceso a los datos (Google Sheets vía Apps Script) ---------- */
+
+  /** Convierte lo que llega del JSON al formato que usa el resto del archivo. */
+  function normalizarProductos(lista) {
+    return lista
+      .filter(
+        (p) =>
+          p &&
+          typeof p === "object" &&
+          typeof p.id === "string" &&
+          p.id.trim() !== "" &&
+          typeof p.nombre === "string" &&
+          p.nombre.trim() !== "" &&
+          Number.isFinite(Number(p.precio))
+      )
+      .map((p) => ({
+        id: p.id.trim(),
+        nombre: p.nombre.trim(),
+        descripcion: typeof p.descripcion === "string" ? p.descripcion : "",
+        categoria:
+          typeof p.categoria === "string" && p.categoria.trim() !== ""
+            ? p.categoria.trim()
+            : "Otros",
+        precio: Number(p.precio),
+        imagen: /^https?:\/\//i.test(p.imagen || "") ? p.imagen : "",
+        disponible: p.disponible !== false,
+        destacado: p.destacado === true,
+      }));
+  }
+
+  function leerRespaldo() {
+    try {
+      const guardado = JSON.parse(localStorage.getItem(CACHE_KEY));
+      // Un respaldo vacío no sirve: se ignora para que se vea el error real.
+      return Array.isArray(guardado) && guardado.length > 0 ? guardado : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function guardarRespaldo(productos) {
+    if (!productos || productos.length === 0) return;
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(productos));
+    } catch (e) {
+      /* sin espacio o localStorage bloqueado: no es crítico */
+    }
+  }
+
   /**
-   * Punto único de acceso a los datos.
-   * Hoy lee un arreglo local (data/products.js).
-   * Mañana puede ser: `return fetch('/api/productos').then(r => r.json());`
+   * Punto único de acceso a los datos: consulta la hoja en vivo.
+   * Si la red falla, usa la última copia buena guardada en el navegador
+   * (también viene de la hoja, no es información escrita a mano).
    */
   function obtenerProductos() {
-    const datos = Array.isArray(window.MENU_PRODUCTS) ? window.MENU_PRODUCTS : [];
-    return Promise.resolve(datos.filter((p) =>
-      p && typeof p === "object" &&
-      typeof p.id === "string" &&
-      typeof p.nombre === "string" &&
-      Number.isFinite(Number(p.precio))
-    ));
+    const config = window.MENU_CONFIG || {};
+    if (!config.apiUrl) {
+      return Promise.reject(new Error("Falta MENU_CONFIG.apiUrl en products.js"));
+    }
+
+    return fetch(config.apiUrl, { cache: "no-store" })
+      .then((respuesta) => {
+        if (!respuesta.ok) throw new Error("Respuesta HTTP " + respuesta.status);
+        return respuesta.json();
+      })
+      .then((datos) => {
+        if (datos && datos.error) throw new Error(datos.error);
+        const lista = Array.isArray(datos) ? datos : datos && datos.products;
+        if (!Array.isArray(lista)) throw new Error("Formato de datos inesperado");
+        const productos = normalizarProductos(lista);
+        guardarRespaldo(productos);
+        return productos;
+      })
+      .catch((error) => {
+        const respaldo = leerRespaldo();
+        if (respaldo) {
+          console.warn("Menú: usando la última copia guardada.", error);
+          return respaldo;
+        }
+        throw error;
+      });
   }
 
   function obtenerOrdenCategorias() {
@@ -256,10 +327,23 @@
     });
   }
 
-  function mostrarError(contenedor) {
+  function mostrarError(contenedor, error) {
     contenedor.innerHTML =
       '<p class="menu-error">No se pudo cargar el menú en este momento. ' +
-      "Verifica el archivo de datos e intenta de nuevo.</p>";
+      "Revisa tu conexión e intenta de nuevo en unos minutos.</p>";
+
+    // El detalle técnico solo se muestra al abrir el archivo desde la
+    // computadora (file://) o con ?debug en la URL, nunca a los visitantes.
+    const modoDiagnostico =
+      window.location.protocol === "file:" || /[?&]debug\b/.test(window.location.search);
+    if (modoDiagnostico && error) {
+      const detalle = document.createElement("p");
+      detalle.className = "menu-error";
+      detalle.style.fontSize = "0.85rem";
+      detalle.style.opacity = "0.85";
+      detalle.textContent = "Detalle técnico: " + (error.message || String(error));
+      contenedor.appendChild(detalle);
+    }
   }
 
   /* ---------- Franja de destacados ---------- */
@@ -323,21 +407,31 @@
 
     const destacados = productos.filter((p) => p.destacado && p.disponible !== false);
 
+    track.innerHTML = "";
+
     if (destacados.length === 0) {
       seccion.hidden = true;
       return;
     }
 
-    track.innerHTML = "";
     destacados.forEach((producto) => {
       track.appendChild(crearTarjetaDestacada(producto));
     });
     seccion.hidden = false;
   }
 
-  /* ---------- Scroll-spy: resalta la categoría visible en el nav ---------- */
+  /* ---------- Observadores (se recrean en cada re-dibujado) ---------- */
 
+  let observadorScrollSpy = null;
+  let observadorAparicion = null;
+
+  /* Scroll-spy: resalta la categoría visible en el nav */
   function activarScrollSpy(grupos) {
+    if (observadorScrollSpy) {
+      observadorScrollSpy.disconnect();
+      observadorScrollSpy = null;
+    }
+
     const enlaces = document.querySelectorAll(".category-nav__link");
     if (!("IntersectionObserver" in window) || enlaces.length === 0) return;
 
@@ -346,7 +440,7 @@
       mapaEnlaces.set(enlace.getAttribute("href").slice(1), enlace);
     });
 
-    const observer = new IntersectionObserver(
+    observadorScrollSpy = new IntersectionObserver(
       (entradas) => {
         entradas.forEach((entrada) => {
           const enlace = mapaEnlaces.get(entrada.target.id);
@@ -362,20 +456,24 @@
 
     grupos.forEach((grupo) => {
       const seccion = document.getElementById(idParaCategoria(grupo.categoria));
-      if (seccion) observer.observe(seccion);
+      if (seccion) observadorScrollSpy.observe(seccion);
     });
   }
 
-  /* ---------- Animación de aparición al hacer scroll ---------- */
-
+  /* Animación de aparición al hacer scroll */
   function activarAnimacionDeAparicion() {
+    if (observadorAparicion) {
+      observadorAparicion.disconnect();
+      observadorAparicion = null;
+    }
+
     const tarjetas = document.querySelectorAll(".product-card");
     if (!("IntersectionObserver" in window) || tarjetas.length === 0) {
       tarjetas.forEach((t) => t.classList.add("is-visible"));
       return;
     }
 
-    const observer = new IntersectionObserver(
+    observadorAparicion = new IntersectionObserver(
       (entradas, obs) => {
         entradas.forEach((entrada) => {
           if (entrada.isIntersecting) {
@@ -387,7 +485,7 @@
       { threshold: 0.15 }
     );
 
-    tarjetas.forEach((tarjeta) => observer.observe(tarjeta));
+    tarjetas.forEach((tarjeta) => observadorAparicion.observe(tarjeta));
   }
 
   /* ---------- Contador flotante del carrito ---------- */
@@ -449,33 +547,77 @@
     }
   }
 
+  /* ---------- Dibujado y actualización automática ---------- */
+
+  let firmaActual = null; // huella de los datos ya dibujados
+  let primerDibujado = true;
+
+  function dibujarMenu(productos, contenedor) {
+    const posicion = window.scrollY;
+
+    if (productos.length === 0) {
+      crearNavegacion([]);
+      renderizarDestacados([]);
+      contenedor.innerHTML = '<p class="menu-empty">Aún no hay productos en el menú.</p>';
+      return;
+    }
+
+    const grupos = agruparPorCategoria(productos, obtenerOrdenCategorias());
+
+    crearNavegacion(grupos);
+    renderizarDestacados(productos);
+
+    contenedor.innerHTML = "";
+    grupos.forEach((grupo) => {
+      contenedor.appendChild(crearSeccionCategoria(grupo));
+    });
+
+    activarScrollSpy(grupos);
+    activarAnimacionDeAparicion();
+
+    // En una actualización automática, el usuario no debe "saltar" de lugar.
+    if (!primerDibujado) window.scrollTo(0, posicion);
+  }
+
+  /** Consulta la hoja y vuelve a dibujar solo si algo cambió. */
+  function cargarMenu(contenedor) {
+    return obtenerProductos()
+      .then((productos) => {
+        const firma = JSON.stringify(productos);
+        if (firma === firmaActual) return;
+
+        firmaActual = firma;
+        dibujarMenu(productos, contenedor);
+        primerDibujado = false;
+      })
+      .catch((error) => {
+        console.error("Menú: no se pudieron obtener los productos.", error);
+        // Si ya hay un menú en pantalla, se deja como está.
+        if (firmaActual === null) mostrarError(contenedor, error);
+      });
+  }
+
   function iniciar() {
     const contenedor = document.getElementById("menu");
     if (!contenedor) return;
 
-    obtenerProductos()
-      .then((productos) => {
-        if (!productos || productos.length === 0) {
-          contenedor.innerHTML = '<p class="menu-empty">Aún no hay productos en el menú.</p>';
-          return;
-        }
+    activarEfectosDeScroll();
+    inicializarBotonCarrito();
 
-        const grupos = agruparPorCategoria(productos, obtenerOrdenCategorias());
+    cargarMenu(contenedor);
 
-        crearNavegacion(grupos);
-        renderizarDestacados(productos);
+    const config = window.MENU_CONFIG || {};
+    const segundos = Math.max(30, Number(config.refreshSeconds) || 60);
 
-        contenedor.innerHTML = "";
-        grupos.forEach((grupo) => {
-          contenedor.appendChild(crearSeccionCategoria(grupo));
-        });
+    // Revisa la hoja periódicamente (solo si la pestaña está a la vista).
+    window.setInterval(() => {
+      if (!document.hidden) cargarMenu(contenedor);
+    }, segundos * 1000);
 
-        activarScrollSpy(grupos);
-        activarAnimacionDeAparicion();
-        activarEfectosDeScroll();
-        inicializarBotonCarrito();
-      })
-      .catch(() => mostrarError(contenedor));
+    // Y al volver a la pestaña después de un rato.
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) cargarMenu(contenedor);
+    });
   }
 
   if (document.readyState === "loading") {
