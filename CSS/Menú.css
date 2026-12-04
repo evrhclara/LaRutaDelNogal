@@ -318,19 +318,25 @@ a {
 .btn-agregar--destacado {
   margin: 0.85rem;
   margin-top: 0;
-  border-color: rgba(255, 255, 255, 0.55);
+  background: #3ec21a; /* verde claro */
+  border-color: #3ec21a;
   color: #ffffff;
 }
 
 .btn-agregar--destacado:hover:not(:disabled) {
-  background: #ffffff;
-  color: var(--color-forest-dark);
-  border-color: #ffffff;
+  background: #34a818;
+  border-color: #34a818;
+  color: #ffffff;
+}
+
+.btn-agregar--destacado:active:not(:disabled) {
+  background: #0b4a00;
+  border-color: #0b4a00;
 }
 
 .btn-agregar--destacado.btn-agregar--confirmado {
-  background: var(--color-walnut, #8a5a34);
-  border-color: var(--color-walnut, #8a5a34);
+  background: #0b4a00; /* verde oscuro tras agregar */
+  border-color: #0b4a00;
   color: #ffffff;
 }
 
@@ -553,20 +559,26 @@ a {
 .btn-agregar {
   margin-top: 0.3rem;
   padding: 0.6rem 1rem;
-  border: 1px solid var(--color-green);
+  border: 1px solid #319715;
   border-radius: 999px;
-  background: var(--color-green);
+  background: #319715; /* verde claro */
   color: #ffffff;
   font-family: var(--font-body);
   font-weight: 700;
   font-size: 0.85rem;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .btn-agregar:hover:not(:disabled) {
-  background: var(--color-green);
+  background: #34a818;
+  border-color: #34a818;
   color: #ffffff;
+}
+
+.btn-agregar:active:not(:disabled) {
+  background: #0b4a00; /* verde oscuro al presionar */
+  border-color: #0b4a00;
 }
 
 .btn-agregar:disabled {
@@ -575,9 +587,9 @@ a {
 }
 
 .btn-agregar--confirmado {
-  background: var(--color-green);
+  background: #0b4a00; /* verde oscuro tras agregar */
   color: #ffffff;
-  border-color: var(--color-green);
+  border-color: #0b4a00;
   opacity: 1;
 }
 
