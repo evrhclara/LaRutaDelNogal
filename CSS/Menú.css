@@ -234,7 +234,7 @@ a {
   font-size: 0.92rem;
   font-weight: 600;
   text-decoration: none;
-  color: var(--color-forest);
+  color: #ffffff;
   background: var(--color-green-soft);
   white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease;
